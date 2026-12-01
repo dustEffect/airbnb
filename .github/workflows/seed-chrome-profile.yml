@@ -14,19 +14,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download Chrome profile seed archive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install archive encryption dependency
+        run: python -m pip install "cryptography>=41.0.0"
+
+      - name: Download encrypted Chrome profile archive
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download chrome-profile-seed \
             --repo "${{ github.repository }}" \
-            --pattern 'chrome-profile.tar.gz' \
+            --pattern 'chrome-profile.tar.gz.enc' \
             --clobber
+
+      - name: Decrypt Chrome profile archive
+        env:
+          PROFILE_ENCRYPTION_KEY: ${{ secrets.PROFILE_ENCRYPTION_KEY }}
+        run: |
+          python scripts/profile_archive.py \
+            decrypt chrome-profile.tar.gz.enc chrome-profile.tar.gz
 
       - name: Extract Chrome profile
         run: |
           mkdir -p profiles
           tar xzf chrome-profile.tar.gz -C profiles
+          rm chrome-profile.tar.gz
           test -d profiles/calendar-airbnb
           echo "Profile extracted ($(du -sh profiles/calendar-airbnb | cut -f1))"
 
@@ -34,4 +49,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: profiles/calendar-airbnb
-          key: airbnb-chrome-profile-v1
+          key: airbnb-chrome-profile-${{ github.run_id }}-${{ github.run_attempt }}

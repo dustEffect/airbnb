@@ -33,11 +33,14 @@ calendar until manually rebuilt.
 The publish workflow now blocks on GitHub Pages actually reaching
 `built` status:
 
-1. Read `pages` and `pages/builds/latest` status via the GitHub API.
-2. If either is `errored`, request a rebuild
-   (`POST /repos/{owner}/{repo}/pages/builds`).
-3. Poll for up to ~10 minutes; fail the workflow if the latest build
-   ends in `errored` or the poll times out.
+1. Resolve the `origin/main` tip commit after the push step.
+2. Poll `pages/builds` for the build whose `commit` equals that SHA, so
+   a previous `built` build is never mistaken for the new one.
+3. If that build is `errored` (or none appears after ~2 minutes),
+   request a rebuild (`POST /repos/{owner}/{repo}/pages/builds`) once.
+4. Once the build is `built`, fetch the live site and require it to be
+   byte-identical to `docs/index.html` at that commit.
+5. Poll for up to ~10 minutes; fail on a second error or timeout.
 
 This runs on **every** workflow invocation, not only when the calendar
 content changed — so a Pages error from a previous run gets healed on

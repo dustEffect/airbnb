@@ -21,6 +21,7 @@ graphify-out/
 credentials.local.env
 profiles/
 chrome-profile.tar.gz
+chrome-profile.tar.gz.enc
 shared/bookings.json
 checkouts/checkouts.txt
 calendars/templates/calendar-*.html

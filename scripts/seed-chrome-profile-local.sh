@@ -11,7 +11,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="${GITHUB_REPOSITORY:-dustEffect/airbnb}"
-ARCHIVE="$ROOT/chrome-profile.tar.gz"
+ARCHIVE="$ROOT/chrome-profile.tar.gz.enc"
 PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.49.0-jammy}"
 
 PREFLIGHT_ONLY=0
@@ -33,6 +33,11 @@ done
 
 cd "$ROOT"
 
+if [[ "$PREFLIGHT_ONLY" -eq 0 && -z "${PROFILE_ENCRYPTION_KEY:-}" ]]; then
+  echo "Missing PROFILE_ENCRYPTION_KEY. See scripts/seed-chrome-profile.md." >&2
+  exit 1
+fi
+
 if [[ ! -f credentials.local.env ]]; then
   echo "Missing credentials.local.env — copy from credentials.local.env.example first." >&2
   exit 1
@@ -46,6 +51,32 @@ fi
 if ! docker info >/dev/null 2>&1; then
   echo "Docker daemon is not running. Start Docker Desktop and try again." >&2
   exit 1
+fi
+
+if [[ "$PREFLIGHT_ONLY" -eq 0 ]]; then
+  if [[ ! -t 0 ]]; then
+    echo "This step must run in an interactive terminal (Chrome login + 2FA)." >&2
+    echo "Open Terminal.app or the Cursor integrated terminal and run:" >&2
+    echo "  ./scripts/reseed-chrome-profile.sh" >&2
+    echo "Or upload only, then: ./scripts/reseed-chrome-profile.sh --ci-only" >&2
+    exit 1
+  fi
+  if ! command -v gh >/dev/null; then
+    echo "Install GitHub CLI (gh) to upload the seed archive." >&2
+    exit 1
+  fi
+  if ! gh auth status >/dev/null 2>&1; then
+    echo "GitHub CLI (gh) is not authenticated. Run: gh auth login" >&2
+    exit 1
+  fi
+  if gh release view chrome-profile-seed --repo "$REPO" >/dev/null 2>&1; then
+    assets="$(gh release view chrome-profile-seed --repo "$REPO" --json assets --jq '.assets[].name')"
+    if grep -Fxq 'chrome-profile.tar.gz' <<<"$assets"; then
+      echo "Removing previous unencrypted profile archive from the public release..."
+      gh release delete-asset chrome-profile-seed chrome-profile.tar.gz \
+        --repo "$REPO" --yes
+    fi
+  fi
 fi
 
 _xquartz_listens_tcp() {
@@ -138,14 +169,6 @@ if [[ "$PREFLIGHT_ONLY" -eq 1 ]]; then
   exit 0
 fi
 
-if [[ ! -t 0 ]]; then
-  echo "This step must run in an interactive terminal (Chrome login + 2FA)." >&2
-  echo "Open Terminal.app or the Cursor integrated terminal and run:" >&2
-  echo "  ./scripts/reseed-chrome-profile.sh" >&2
-  echo "Or upload only, then: ./scripts/reseed-chrome-profile.sh --ci-only" >&2
-  exit 1
-fi
-
 DOCKER_TTY_FLAGS=(-i -t)
 
 echo "Opening Linux Chrome — complete Airbnb login and 2FA in the browser window."
@@ -157,6 +180,7 @@ echo
 docker run "${DOCKER_TTY_FLAGS[@]}" --rm \
   --platform linux/amd64 \
   $DISPLAY_ARG \
+  -e PROFILE_ENCRYPTION_KEY \
   -v "$ROOT:/work" -w /work \
   "$PLAYWRIGHT_IMAGE" \
   bash -lc '
@@ -165,8 +189,14 @@ docker run "${DOCKER_TTY_FLAGS[@]}" --rm \
     apt-get install -y -qq python3-venv python3-pip >/dev/null
     python3 -m venv /tmp/seed-venv
     /tmp/seed-venv/bin/pip install -q -e .
+    /tmp/seed-venv/bin/python /work/scripts/profile_archive.py check-key
     /tmp/seed-venv/bin/playwright install chrome
     /tmp/seed-venv/bin/python -m fetch.main --gui
+    archive="$(mktemp /tmp/chrome-profile.XXXXXX.tar.gz)"
+    trap '\''rm -f "$archive"'\'' EXIT
+    tar czf "$archive" -C /work/profiles calendar-airbnb
+    /tmp/seed-venv/bin/python /work/scripts/profile_archive.py \
+      encrypt "$archive" /work/chrome-profile.tar.gz.enc
   '
 
 if [[ ! -d profiles/calendar-airbnb ]]; then
@@ -175,9 +205,8 @@ if [[ ! -d profiles/calendar-airbnb ]]; then
 fi
 
 echo
-echo "Packaging profile..."
-rm -f "$ARCHIVE"
-tar czf "$ARCHIVE" -C profiles calendar-airbnb
+echo "Encrypted profile archive:"
+test -f "$ARCHIVE"
 ls -lh "$ARCHIVE"
 
 if ! command -v gh >/dev/null; then
@@ -193,7 +222,7 @@ else
   gh release create chrome-profile-seed "$ARCHIVE" \
     --repo "$REPO" \
     --title "Chrome profile seed" \
-    --notes "Temporary archive for seeding Actions cache. Safe to delete after seeding."
+    --notes "Encrypted temporary archive for seeding the Actions cache."
 fi
 
 echo

@@ -23,10 +23,10 @@ You do **not** need to reseed for every HTML refresh.
 ## Agent runbook: diagnose and reseed
 
 1. **Diagnose.** Check recent runs with `gh run list --repo dustEffect/airbnb --workflow publish-calendar.yml --limit 10`. Inspect the failing step with `gh run view <run-id> --repo dustEffect/airbnb --log-failed`. A multicalendar timeout can indicate an expired session, but check the failure before deciding to reseed. Avoid copying booking details or credentials from logs into chat.
-2. **Confirm the risk and side effects.** Read [Security](#security) and explain the public release and cache exposure to the user before requesting approval to reseed. The local login uses and changes `profiles/calendar-airbnb` and can overwrite `shared/bookings.json`; the publish workflow can commit generated calendar data. Preserve existing local data and ask before overwriting it.
+2. **Confirm the risk and side effects.** Read [Security](#security) and explain the encrypted public release and cache exposure to the user before requesting approval to reseed. The local login uses and changes `profiles/calendar-airbnb` and can overwrite `shared/bookings.json`; the publish workflow can commit generated calendar data. Preserve existing local data and ask before overwriting it.
 3. **Prepare the interactive login.** Confirm Docker is running, `gh` is authenticated, and `credentials.local.env` exists without reading its contents. Run `./scripts/reseed-chrome-profile.sh --preflight` only after explaining that it can restart XQuartz and change display settings. If XQuartz is missing, let the user approve and complete installation. A preflight display failure can need the [XQuartz troubleshooting](#authorization-required-but-no-authorization-protocol-specified); avoid leaving broad X11 access enabled.
 4. **Reseed.** Use `./scripts/reseed-chrome-profile.sh` in a visible interactive terminal. If the agent cannot provide a TTY, ask the user to run it there rather than bypassing the script's TTY check. Tell the user to complete any Airbnb verification directly in the visible Chrome window; never request a password or one-time code in chat. Login screens can change, and an email code may be required instead of a password.
-5. **Verify and clean up.** Confirm the seed and publish runs triggered for this attempt succeeded and that the temporary release no longer exists. The script's final cleanup may not run if an earlier step fails or is interrupted: check the release explicitly and, with the user's approval, remove it promptly if present. A successful Pages status is not proof that the live page contains the latest calendar; report whether the live content was checked.
+5. **Verify and clean up.** Confirm the seed and publish runs triggered for this attempt succeeded and that the temporary release no longer exists. The script removes the release on exit, including when a workflow fails. A successful Pages status is not proof that the live page contains the latest calendar; report whether the live content was checked.
 
 Do not sync, rebase, or discard local changes as part of reseeding without the user's explicit request. A successful reseed does not remove the cache exposure described below.
 
@@ -35,9 +35,21 @@ Do not sync, rebase, or discard local changes as part of reseeding without the u
 ## One-command reseed (recommended)
 
 **Security warning:** This repository is public. The temporary release is
-publicly downloadable while it exists, and the Actions cache is not a safe
-place for credentials in a public repository. See [Security](#security)
-before running the reseed.
+publicly downloadable while it exists, but its profile archive is encrypted.
+The Actions cache still contains a usable session and is not safe for secrets
+in a public repository. See [Security](#security) before running the reseed.
+
+### Set the archive encryption key once
+
+Create a 32-byte key, add it as a repository secret, and keep it in the shell
+while reseeding. Save the key in a password manager: GitHub will not show it
+again, and local reseeds need the same key. If you lose it, create a new key
+and update the repository secret before reseeding. Do not share or commit it:
+
+```bash
+export PROFILE_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+printf '%s' "$PROFILE_ENCRYPTION_KEY" | gh secret set PROFILE_ENCRYPTION_KEY --repo dustEffect/airbnb
+```
 
 From the repo root, in an **interactive terminal** (Terminal.app or the Cursor integrated terminal — not a background task), with Docker Desktop running and `gh` authenticated:
 
@@ -54,10 +66,10 @@ Optional: verify prerequisites and Docker → XQuartz display forwarding before 
 That script:
 
 1. Opens Linux Chrome in Docker on your Mac (you complete login + 2FA)
-2. Packages `profiles/calendar-airbnb` and uploads it to a **temporary** GitHub release
+2. Packages and encrypts `profiles/calendar-airbnb`, then uploads the ciphertext to a **temporary** GitHub release
 3. Runs the `Seed Chrome profile cache` workflow (copies profile into Actions cache)
 4. Runs `publish-calendar.yml` to verify CI can use the profile
-5. **Deletes** the public release (contains live session cookies)
+5. **Deletes** the public release (contains only the encrypted archive)
 
 Options:
 
@@ -102,10 +114,11 @@ Install once:
 | GitHub CLI | Upload archive and trigger workflows | `brew install gh` then `gh auth login` |
 | `credentials.local.env` | Airbnb email/password for the browser | `cp credentials.local.env.example credentials.local.env` |
 
-GitHub repository secrets (for CI, not the local script):
+GitHub repository secrets:
 
 - `AIRBNB_EMAIL`
 - `AIRBNB_PASSWORD`
+- `PROFILE_ENCRYPTION_KEY` — the base64-encoded 32-byte key from the setup above
 
 ---
 
@@ -118,7 +131,7 @@ GitHub repository secrets (for CI, not the local script):
 │    → Docker (linux/amd64) + Playwright Chrome + --gui            │
 │    → you log in to Airbnb + complete 2FA                         │
 │    → profiles/calendar-airbnb/  (Linux Chrome user data)         │
-│    → chrome-profile.tar.gz → temporary GitHub release            │
+│    → encrypted archive → temporary GitHub release                │
 └────────────────────────────┬────────────────────────────────────┘
                              │
                              ▼
@@ -151,7 +164,7 @@ If you prefer to run each step yourself:
 ./scripts/seed-chrome-profile-local.sh
 ```
 
-A Chrome window opens inside Docker. Log into Airbnb and finish 2FA. When the browser closes, the script packages the profile and uploads `chrome-profile.tar.gz` to the `chrome-profile-seed` release.
+A Chrome window opens inside Docker. Log into Airbnb and finish 2FA. When the browser closes, the script encrypts the profile and uploads `chrome-profile.tar.gz.enc` to the `chrome-profile-seed` release.
 
 ### 2. Seed Actions cache
 
@@ -167,9 +180,9 @@ gh workflow run publish-calendar.yml --repo dustEffect/airbnb
 gh run watch --repo dustEffect/airbnb "$(gh run list --repo dustEffect/airbnb --workflow publish-calendar.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
 
-### 4. Delete the release (security)
+### 4. Delete the release (cleanup)
 
-The release contains **live session cookies**. Delete it as soon as the seed workflow succeeds:
+The release contains the encrypted profile archive. Delete it after the seed workflow succeeds:
 
 ```bash
 gh release delete chrome-profile-seed --repo dustEffect/airbnb --yes
@@ -179,11 +192,11 @@ gh release delete chrome-profile-seed --repo dustEffect/airbnb --yes
 
 ## Security
 
-- The seed archive is a **logged-in browser session**. Anyone who downloads it can access your Airbnb account until the session expires.
-- In a public repository, the release asset is publicly downloadable until it is deleted. Deleting it later cannot undo a download. If a workflow fails or the script is interrupted before cleanup, the release can remain available.
+- The seed archive contains a **logged-in browser session** and is encrypted with AES-GCM. The public release asset is downloadable, but the contents require `PROFILE_ENCRYPTION_KEY` to decrypt. Keep that key private; anyone who gets both the asset and key can access the Airbnb session until it expires.
+- The reseed script deletes the release when it exits, including after a workflow failure. Before login starts, it removes an older unencrypted `chrome-profile.tar.gz` release asset. Deletion cannot undo an earlier download, so any previously exposed session may need to be revoked and reseeded.
 - The profile remains in the Actions cache after the release is deleted. GitHub warns that pull requests from forks can access base-branch caches; see the [dependency caching security guidance](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
 - The maintainer needs the current Airbnb session to remain usable by Actions. Do not revoke the session or remove its caches without explicit authorization; discuss exposure and a replacement authentication plan first.
-- Never commit `profiles/` or `chrome-profile.tar.gz` (both are gitignored).
+- Never commit `profiles/`, `chrome-profile.tar.gz`, or `chrome-profile.tar.gz.enc` (all are gitignored).
 
 ---
 

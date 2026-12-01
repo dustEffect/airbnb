@@ -158,12 +158,14 @@ fi
 if [[ "$CI_ONLY" -eq 0 ]]; then
   echo "== Step 1/4: Local Linux Chrome login (Docker + 2FA) =="
   "$LOCAL_SCRIPT"
+  RELEASE_CLEANUP_REQUIRED=1
 else
   echo "== Step 1/4: Skipped local login (--ci-only) =="
   if ! gh release view chrome-profile-seed --repo "$REPO" >/dev/null 2>&1; then
     echo "Release chrome-profile-seed not found on $REPO. Run without --ci-only first." >&2
     exit 1
   fi
+  RELEASE_CLEANUP_REQUIRED=1
 fi
 
 if [[ "$LOCAL_ONLY" -eq 1 ]]; then
@@ -172,6 +174,22 @@ if [[ "$LOCAL_ONLY" -eq 1 ]]; then
   echo "  ./scripts/reseed-chrome-profile.sh --ci-only"
   exit 0
 fi
+
+_cleanup_release_on_exit() {
+  local status=$?
+  trap - EXIT
+  if [[ "$RELEASE_CLEANUP_REQUIRED" -eq 1 && "$SKIP_CLEANUP" -eq 0 ]]; then
+    echo "Removing temporary encrypted profile release..."
+    if gh release view chrome-profile-seed --repo "$REPO" >/dev/null 2>&1; then
+      if ! gh release delete chrome-profile-seed --repo "$REPO" --yes; then
+        echo "Failed to remove encrypted profile release." >&2
+        status=1
+      fi
+    fi
+  fi
+  exit "$status"
+}
+trap _cleanup_release_on_exit EXIT
 
 echo
 echo "== Step 2/4: Seed Actions cache from release =="
@@ -189,18 +207,11 @@ else
 fi
 
 if [[ "$SKIP_CLEANUP" -eq 0 ]]; then
-  echo
-  echo "== Step 4/4: Delete temporary release (security) =="
-  if gh release view chrome-profile-seed --repo "$REPO" >/dev/null 2>&1; then
-    gh release delete chrome-profile-seed --repo "$REPO" --yes
-    echo "Deleted release chrome-profile-seed."
-  else
-    echo "Release chrome-profile-seed not found (already deleted)."
-  fi
+  echo "== Step 4/4: Temporary encrypted release will be deleted on exit =="
 else
   echo
   echo "== Step 4/4: Skipped release cleanup (--skip-cleanup) =="
-  echo "WARNING: chrome-profile-seed still contains a live Airbnb session." >&2
+  echo "WARNING: chrome-profile-seed contains an encrypted Airbnb session archive." >&2
 fi
 
 echo

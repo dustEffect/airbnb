@@ -143,13 +143,18 @@ def launch_chrome_profile(
                 accept_airbnb_cookies_if_present(page)
                 login_airbnb_if_needed(page, root=root)
                 if "multicalendar" in url:
-                    extract_bookings_if_multicalendar(
-                        page,
-                        root=root,
-                        months_ahead=months_ahead,
-                        from_month=from_month,
-                        calendar_year=calendar_year,
-                    )
+                    if (
+                        extract_bookings_if_multicalendar(
+                            page,
+                            root=root,
+                            months_ahead=months_ahead,
+                            from_month=from_month,
+                            calendar_year=calendar_year,
+                        )
+                        is None
+                    ):
+                        # Abort so callers never reuse a stale bookings.json.
+                        raise SystemExit("Bookings fetch failed; not using existing bookings file.")
     finally:
         _shutdown_context(context)
 

@@ -203,7 +203,10 @@ gh workflow run notify-bookings.yml --repo dustEffect/airbnb -f kind=afternoon
 
 ## Tests
 
+Install the dev extra first, then run the tests:
+
 ```bash
+.venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 ```
 
@@ -245,5 +248,5 @@ Enable [GitHub notification settings](https://github.com/settings/notifications)
 - `checkouts/checkouts.txt`
 - `calendars/templates/calendar-*.html`
 - `profiles/` (Chrome user data)
-- `chrome-profile.tar.gz` (temporary seed archive)
+- `chrome-profile.tar.gz` and `chrome-profile.tar.gz.enc` (temporary seed archives)
 - `credentials.local.env`
