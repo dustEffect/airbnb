@@ -216,5 +216,5 @@ fi
 
 echo
 echo "Done."
-echo "  • Profile is in Actions cache (restore key prefix: airbnb-chrome-profile-)"
+echo "  • Encrypted profile is in Actions cache (restore key prefix: airbnb-chrome-profile-encrypted-v1-)"
 echo "  • Refresh calendar anytime: gh workflow run publish-calendar.yml --repo $REPO"

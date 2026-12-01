@@ -71,14 +71,29 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chrome-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
 
-      - name: Restore Chrome profile
+      - name: Restore encrypted Chrome profile
         uses: actions/cache/restore@v4
         id: chrome-profile
         with:
-          path: profiles/calendar-airbnb
-          key: airbnb-chrome-profile-${{ github.run_id }}
+          path: chrome-profile.tar.gz.enc
+          key: airbnb-chrome-profile-encrypted-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            airbnb-chrome-profile-
+            airbnb-chrome-profile-encrypted-v1-
+
+      - name: Decrypt Chrome profile
+        env:
+          PROFILE_ENCRYPTION_KEY: ${{ secrets.PROFILE_ENCRYPTION_KEY }}
+        run: |
+          if [ ! -f chrome-profile.tar.gz.enc ]; then
+            echo "::error::Encrypted Chrome profile cache not found. Reseed the profile."
+            exit 1
+          fi
+          archive="$(mktemp "${RUNNER_TEMP}/profile.XXXXXX")"
+          trap 'rm -f "$archive"' EXIT
+          .venv/bin/python scripts/profile_archive.py decrypt chrome-profile.tar.gz.enc "$archive"
+          mkdir -p profiles
+          tar xzf "$archive" -C profiles
+          test -d profiles/calendar-airbnb
 
       - name: Fetch bookings and build calendar HTML
         run: ./calendar.sh --year "$(date -u +%Y)"
@@ -148,9 +163,17 @@ jobs:
           echo "::error::Timed out waiting for GitHub Pages to serve ${sha}."
           exit 1
 
-      - name: Save Chrome profile
-        if: success()
+      - name: Encrypt updated Chrome profile
+        env:
+          PROFILE_ENCRYPTION_KEY: ${{ secrets.PROFILE_ENCRYPTION_KEY }}
+        run: |
+          archive="$(mktemp "${RUNNER_TEMP}/profile.XXXXXX")"
+          trap 'rm -f "$archive"' EXIT
+          tar czf "$archive" -C profiles calendar-airbnb
+          .venv/bin/python scripts/profile_archive.py encrypt "$archive" chrome-profile.tar.gz.enc
+
+      - name: Save encrypted Chrome profile
         uses: actions/cache/save@v4
         with:
-          path: profiles/calendar-airbnb
-          key: airbnb-chrome-profile-${{ github.run_id }}
+          path: chrome-profile.tar.gz.enc
+          key: airbnb-chrome-profile-encrypted-v1-${{ github.run_id }}-${{ github.run_attempt }}

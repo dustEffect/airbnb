@@ -230,7 +230,7 @@ The calendar at `docs/index.html` is published by `publish-calendar.yml` (four t
 gh workflow run publish-calendar.yml --repo dustEffect/airbnb
 ```
 
-CI needs a **logged-in Linux Chrome profile** in the Actions cache (Airbnb 2FA cannot be done headlessly in Actions). Reseed when the session expires:
+CI needs an **encrypted, logged-in Linux Chrome profile** in the Actions cache (Airbnb 2FA cannot be done headlessly in Actions). Reseed when the session expires:
 
 ```bash
 ./scripts/reseed-chrome-profile.sh

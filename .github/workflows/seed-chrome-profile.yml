@@ -30,23 +30,19 @@ jobs:
             --pattern 'chrome-profile.tar.gz.enc' \
             --clobber
 
-      - name: Decrypt Chrome profile archive
+      - name: Validate encrypted Chrome profile archive
         env:
           PROFILE_ENCRYPTION_KEY: ${{ secrets.PROFILE_ENCRYPTION_KEY }}
         run: |
+          archive="$(mktemp "${RUNNER_TEMP}/profile.XXXXXX")"
+          trap 'rm -f "$archive" "${archive}.contents"' EXIT
           python scripts/profile_archive.py \
-            decrypt chrome-profile.tar.gz.enc chrome-profile.tar.gz
-
-      - name: Extract Chrome profile
-        run: |
-          mkdir -p profiles
-          tar xzf chrome-profile.tar.gz -C profiles
-          rm chrome-profile.tar.gz
-          test -d profiles/calendar-airbnb
-          echo "Profile extracted ($(du -sh profiles/calendar-airbnb | cut -f1))"
+            decrypt chrome-profile.tar.gz.enc "$archive"
+          tar tzf "$archive" > "${archive}.contents"
+          grep -qE '^calendar-airbnb(/|$)' "${archive}.contents"
 
       - name: Seed Actions cache
         uses: actions/cache/save@v4
         with:
-          path: profiles/calendar-airbnb
-          key: airbnb-chrome-profile-${{ github.run_id }}-${{ github.run_attempt }}
+          path: chrome-profile.tar.gz.enc
+          key: airbnb-chrome-profile-encrypted-v1-${{ github.run_id }}-${{ github.run_attempt }}
