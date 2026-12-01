@@ -20,7 +20,24 @@ You do **not** need to reseed for every HTML refresh.
 
 ---
 
+## Agent runbook: diagnose and reseed
+
+1. **Diagnose.** Check recent runs with `gh run list --repo dustEffect/airbnb --workflow publish-calendar.yml --limit 10`. Inspect the failing step with `gh run view <run-id> --repo dustEffect/airbnb --log-failed`. A multicalendar timeout can indicate an expired session, but check the failure before deciding to reseed. Avoid copying booking details or credentials from logs into chat.
+2. **Confirm the risk and side effects.** Read [Security](#security) and explain the public release and cache exposure to the user before requesting approval to reseed. The local login uses and changes `profiles/calendar-airbnb` and can overwrite `shared/bookings.json`; the publish workflow can commit generated calendar data. Preserve existing local data and ask before overwriting it.
+3. **Prepare the interactive login.** Confirm Docker is running, `gh` is authenticated, and `credentials.local.env` exists without reading its contents. Run `./scripts/reseed-chrome-profile.sh --preflight` only after explaining that it can restart XQuartz and change display settings. If XQuartz is missing, let the user approve and complete installation. A preflight display failure can need the [XQuartz troubleshooting](#authorization-required-but-no-authorization-protocol-specified); avoid leaving broad X11 access enabled.
+4. **Reseed.** Use `./scripts/reseed-chrome-profile.sh` in a visible interactive terminal. If the agent cannot provide a TTY, ask the user to run it there rather than bypassing the script's TTY check. Tell the user to complete any Airbnb verification directly in the visible Chrome window; never request a password or one-time code in chat. Login screens can change, and an email code may be required instead of a password.
+5. **Verify and clean up.** Confirm the seed and publish runs triggered for this attempt succeeded and that the temporary release no longer exists. The script's final cleanup may not run if an earlier step fails or is interrupted: check the release explicitly and, with the user's approval, remove it promptly if present. A successful Pages status is not proof that the live page contains the latest calendar; report whether the live content was checked.
+
+Do not sync, rebase, or discard local changes as part of reseeding without the user's explicit request. A successful reseed does not remove the cache exposure described below.
+
+---
+
 ## One-command reseed (recommended)
+
+**Security warning:** This repository is public. The temporary release is
+publicly downloadable while it exists, and the Actions cache is not a safe
+place for credentials in a public repository. See [Security](#security)
+before running the reseed.
 
 From the repo root, in an **interactive terminal** (Terminal.app or the Cursor integrated terminal — not a background task), with Docker Desktop running and `gh` authenticated:
 
@@ -163,9 +180,10 @@ gh release delete chrome-profile-seed --repo dustEffect/airbnb --yes
 ## Security
 
 - The seed archive is a **logged-in browser session**. Anyone who downloads it can access your Airbnb account until the session expires.
-- Use a **private** repository, or delete the release within minutes.
+- In a public repository, the release asset is publicly downloadable until it is deleted. Deleting it later cannot undo a download. If a workflow fails or the script is interrupted before cleanup, the release can remain available.
+- The profile remains in the Actions cache after the release is deleted. GitHub warns that pull requests from forks can access base-branch caches; see the [dependency caching security guidance](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- If the session may have been exposed, revoke the Airbnb session and remove affected caches. A new reseed through this same process still carries the risks above.
 - Never commit `profiles/` or `chrome-profile.tar.gz` (both are gitignored).
-- After reseeding, you do not need the release; the profile lives in the Actions cache (`airbnb-chrome-profile-*` keys).
 
 ---
 
@@ -188,7 +206,11 @@ Do not run step 1 from a background job or a tool that cannot allocate a TTY. If
 
 ### `Authorization required, but no authorization protocol specified`
 
-XQuartz is running but Docker is not allowed to connect yet. Run this once, then rerun the reseed:
+XQuartz is running but Docker is not allowed to connect yet. After a restart,
+display setup can race the new XQuartz instance; rerun the preflight once it
+is ready. The commands below disable X11 access control with `xhost +`, allowing
+other clients to connect to the display. Use them only with the user's
+approval and restore access control with `xhost -` when finished:
 
 ```bash
 open -a XQuartz

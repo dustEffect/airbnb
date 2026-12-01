@@ -55,8 +55,9 @@ Use **server Web Push as an alarm clock**, not as a live-data channel:
   has run recently enough for the snapshot to be useful.
 - Requires GitHub secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
   `VAPID_SUBJECT`, `PUSH_SUBSCRIPTIONS`.
-- Guest first names appear in the committed snapshot (private repo
-  assumption).
+- The repository and GitHub Pages site are public: guest first names, listing
+  codes, and booking dates in the committed snapshot are publicly accessible.
+  The published HTML also contains reservation codes.
 - Winter cron drift shifts notifications one hour earlier; exact
   year-round Lisbon time would need dual crons with date guards.
 - Re-subscribe after reinstalling the PWA or revoking notification

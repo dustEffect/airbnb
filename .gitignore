@@ -15,6 +15,7 @@ __pycache__/
 
 # Graphify generated knowledge graph
 graphify-out/
+/.gitattributes
 
 # Secrets & browser profile (cookies, local storage)
 credentials.local.env
