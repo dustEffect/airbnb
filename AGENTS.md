@@ -4,6 +4,7 @@
 - `shared/bookings.json`, `checkouts/checkouts.txt`, `profiles/`, and local credentials contain user data; preserve them when testing.
 - The default calendar output also writes `docs/index.html`, `docs/bookings-snapshot.json`, and `checkouts/checkouts.txt`. Use temporary paths for tests.
 - `docs/` is the published GitHub Pages site; it contains generated calendar assets and ADRs, not a separate documentation framework.
+- Calendar changes: reservation codes are intentionally public and enable long-press links to Airbnb; preserve that behavior.
 - Reseeding, expired Airbnb sessions, or failed calendar publishing: follow the agent runbook in `scripts/seed-chrome-profile.md`.
 
 ## Maintenance matrix

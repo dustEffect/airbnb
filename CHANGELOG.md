@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - Run the Python test suite automatically for changes to the repository.
 - Add agent instructions and a maintenance matrix for the main pipelines.
 - Add an agent runbook for diagnosing and reseeding the Airbnb Chrome session.
+- Record the maintainer's decisions to keep Actions authentication working and allow public reservation codes.
 
 ### Fixed
 

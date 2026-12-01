@@ -182,7 +182,7 @@ gh release delete chrome-profile-seed --repo dustEffect/airbnb --yes
 - The seed archive is a **logged-in browser session**. Anyone who downloads it can access your Airbnb account until the session expires.
 - In a public repository, the release asset is publicly downloadable until it is deleted. Deleting it later cannot undo a download. If a workflow fails or the script is interrupted before cleanup, the release can remain available.
 - The profile remains in the Actions cache after the release is deleted. GitHub warns that pull requests from forks can access base-branch caches; see the [dependency caching security guidance](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
-- If the session may have been exposed, revoke the Airbnb session and remove affected caches. A new reseed through this same process still carries the risks above.
+- The maintainer needs the current Airbnb session to remain usable by Actions. Do not revoke the session or remove its caches without explicit authorization; discuss exposure and a replacement authentication plan first.
 - Never commit `profiles/` or `chrome-profile.tar.gz` (both are gitignored).
 
 ---
